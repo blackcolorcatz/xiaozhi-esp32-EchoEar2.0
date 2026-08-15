@@ -149,3 +149,9 @@ python -m esptool --chip esp32s3 -p COM13 -b 921600 write_flash \
 ## Лицензия
 
 MIT, как у исходного проекта.
+
+
+
+## Связь со мной
+telegram: @mironkomin
+vk: @mironkomin
