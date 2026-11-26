@@ -1,5 +1,6 @@
 #include "audio_service.h"
 #include <esp_log.h>
+#include <esp_heap_caps.h>
 #include <cstring>
 
 #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)        \
@@ -158,12 +159,31 @@ void AudioService::Start() {
     }, "audio_output", 2048, this, 4, &audio_output_task_handle_);
 #endif
 
-    /* Start the opus codec task */
-    xTaskCreate([](void* arg) {
+    /* Start the opus codec task.
+     * Its 24 KB stack is placed in PSRAM (same approach as the wake word
+     * encode task): in internal RAM it starved the wake word engine and the
+     * display DMA, dropping free SRAM to a few hundred bytes while speaking. */
+    auto opus_codec_entry = [](void* arg) {
         AudioService* audio_service = (AudioService*)arg;
         audio_service->OpusCodecTask();
         vTaskDelete(NULL);
-    }, "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);
+    };
+    const size_t opus_stack_size = 2048 * 12;
+#if CONFIG_SPIRAM
+    if (opus_codec_task_stack_ == nullptr) {
+        opus_codec_task_stack_ = (StackType_t*)heap_caps_malloc(opus_stack_size, MALLOC_CAP_SPIRAM);
+    }
+    if (opus_codec_task_buffer_ == nullptr) {
+        opus_codec_task_buffer_ = (StaticTask_t*)heap_caps_malloc(sizeof(StaticTask_t), MALLOC_CAP_INTERNAL);
+    }
+    if (opus_codec_task_stack_ != nullptr && opus_codec_task_buffer_ != nullptr) {
+        opus_codec_task_handle_ = xTaskCreateStatic(opus_codec_entry, "opus_codec", opus_stack_size,
+            this, 2, opus_codec_task_stack_, opus_codec_task_buffer_);
+        return;
+    }
+    ESP_LOGW(TAG, "PSRAM stack for opus_codec unavailable, falling back to internal RAM");
+#endif
+    xTaskCreate(opus_codec_entry, "opus_codec", opus_stack_size, this, 2, &opus_codec_task_handle_);
 }
 
 void AudioService::Stop() {

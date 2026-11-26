@@ -1,5 +1,11 @@
 # EchoEar 2.0 — русскоязычный голосовой ассистент-котик 🐱
 
+> 🇫🇷 **Version française** — configuration par défaut : carte `ostb-echoear-2st`, langue française,
+> wake word « Sophia », animations emote. Pour compiler : `idf.py build` puis `idf.py flash monitor`
+> (pas besoin de `set-target` ni de `menuconfig`). Si vous aviez déjà un fichier `sdkconfig`,
+> supprimez-le d'abord (`rm sdkconfig`) pour que ces valeurs par défaut s'appliquent.
+
+
 Прошивка для клона **EchoEar 2.0** (OSTB / SpotPear, ESP32-S3) на базе проекта
 [78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32). Устройство — «умная
 колонка с характером»: круглый экран с анимированными глазами кота, голосовое

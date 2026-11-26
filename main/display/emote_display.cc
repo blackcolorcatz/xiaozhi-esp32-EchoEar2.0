@@ -82,7 +82,12 @@ static emote_handle_t InitializeEmote(const esp_lcd_panel_handle_t panel, const 
         .flags = {
             .swap = true,
             .double_buffer = true,
-            .buff_dma = false,
+            // Buffers in internal DMA RAM, allocated once at boot. With
+            // buff_dma=false they live in PSRAM and the SPI driver must
+            // allocate a temporary DMA copy for *every* flush; once the wake
+            // word engine (AFE) has eaten most internal RAM, that allocation
+            // fails ("Failed to allocate priv TX buffer") and frames drop.
+            .buff_dma = true,
         },
         .gfx_emote = {
             .h_res = width,
@@ -90,7 +95,9 @@ static emote_handle_t InitializeEmote(const esp_lcd_panel_handle_t panel, const 
             .fps = 30,
         },
         .buffers = {
-            .buf_pixels = static_cast<size_t>(width * 16),
+            // 8 lines x 2 buffers = same internal RAM as the old one-shot
+            // 16-line bounce buffer, but reserved up front (no fragmentation).
+            .buf_pixels = static_cast<size_t>(width * 8),
         },
         .task = {
             .task_priority = 5,

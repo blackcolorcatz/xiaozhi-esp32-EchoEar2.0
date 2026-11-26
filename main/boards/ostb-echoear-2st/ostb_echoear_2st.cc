@@ -43,28 +43,28 @@ std::string UrlEncode(const std::string& s) {
     return out;
 }
 
-const char* WmoToRussian(int code) {
+const char* WmoToFrench(int code) {
     switch (code) {
-        case 0: return "ясно";
-        case 1: return "преимущественно ясно";
-        case 2: return "переменная облачность";
-        case 3: return "пасмурно";
-        case 45: case 48: return "туман";
-        case 51: case 53: case 55: return "морось";
-        case 56: case 57: return "ледяная морось";
-        case 61: return "небольшой дождь";
-        case 63: return "дождь";
-        case 65: return "сильный дождь";
-        case 66: case 67: return "ледяной дождь";
-        case 71: return "небольшой снег";
-        case 73: return "снег";
-        case 75: return "сильный снег";
-        case 77: return "снежная крупа";
-        case 80: case 81: case 82: return "ливень";
-        case 85: case 86: return "снегопад";
-        case 95: return "гроза";
-        case 96: case 99: return "гроза с градом";
-        default: return "без осадков";
+        case 0: return "ciel dégagé";
+        case 1: return "plutôt ensoleillé";
+        case 2: return "partiellement nuageux";
+        case 3: return "couvert";
+        case 45: case 48: return "brouillard";
+        case 51: case 53: case 55: return "bruine";
+        case 56: case 57: return "bruine verglaçante";
+        case 61: return "pluie faible";
+        case 63: return "pluie";
+        case 65: return "forte pluie";
+        case 66: case 67: return "pluie verglaçante";
+        case 71: return "neige faible";
+        case 73: return "neige";
+        case 75: return "forte neige";
+        case 77: return "grésil";
+        case 80: case 81: case 82: return "averses";
+        case 85: case 86: return "averses de neige";
+        case 95: return "orage";
+        case 96: case 99: return "orage avec grêle";
+        default: return "sans précipitations";
     }
 }
 
@@ -476,7 +476,7 @@ private:
         auto http = GetNetwork()->CreateHttp(0);
         http->SetTimeout(8000);
         http->SetHeader("User-Agent", "xiaozhi-esp32/2.2.6 (ostb-echoear-2st)");
-        std::string url = "https://ru.wikipedia.org/w/api.php?format=json&utf8=1&" + params;
+        std::string url = "https://fr.wikipedia.org/w/api.php?format=json&utf8=1&" + params;
         if (!http->Open("GET", url)) {
             http->Close();
             return "";
@@ -491,17 +491,17 @@ private:
         std::string body = WikiApiGet("action=query&list=search&srlimit="
                                       + std::to_string(max_results) + "&srsearch=" + UrlEncode(query));
         if (body.empty()) {
-            return "Ошибка: Википедия сейчас недоступна.";
+            return "Erreur : Wikipédia est indisponible pour le moment.";
         }
 
         cJSON* root = cJSON_Parse(body.c_str());
-        if (root == nullptr) return "Ошибка: некорректный ответ Википедии.";
+        if (root == nullptr) return "Erreur : réponse de Wikipédia invalide.";
         cJSON* q = cJSON_GetObjectItem(root, "query");
         cJSON* search = q ? cJSON_GetObjectItem(q, "search") : nullptr;
         int n = search ? cJSON_GetArraySize(search) : 0;
         if (n == 0) {
             cJSON_Delete(root);
-            return "В Википедии по запросу «" + query + "» ничего не найдено.";
+            return "Aucun résultat sur Wikipédia pour « " + query + " ».";
         }
 
         int top_pageid = 0;
@@ -543,10 +543,10 @@ private:
             extract += "…";
         }
 
-        std::string out = "Статья: " + top_title + "\n";
-        out += extract.empty() ? "(краткое описание недоступно)" : extract;
+        std::string out = "Article : " + top_title + "\n";
+        out += extract.empty() ? "(résumé indisponible)" : extract;
         if (!others.empty()) {
-            out += "\n\nДругие статьи по теме: " + others;
+            out += "\n\nAutres articles liés : " + others;
         }
         return out;
     }
@@ -555,11 +555,11 @@ private:
         // Geocode the city name first (Open-Meteo, free, no API key).
         auto http = GetNetwork()->CreateHttp(0);
         http->SetTimeout(8000);
-        std::string geo_url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&format=json&name="
+        std::string geo_url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="
                               + UrlEncode(city);
         if (!http->Open("GET", geo_url)) {
             http->Close();
-            return "Ошибка: сервис геокодирования недоступен.";
+            return "Erreur : le service de géolocalisation est indisponible.";
         }
         std::string geo_body = http->ReadAll();
         http->Close();
@@ -568,12 +568,12 @@ private:
         std::string place = city;
         {
             cJSON* root = cJSON_Parse(geo_body.c_str());
-            if (root == nullptr) return "Ошибка: некорректный ответ геокодирования.";
+            if (root == nullptr) return "Erreur : réponse de géolocalisation invalide.";
             cJSON* results = cJSON_GetObjectItem(root, "results");
             cJSON* first = results ? cJSON_GetArrayItem(results, 0) : nullptr;
             if (first == nullptr) {
                 cJSON_Delete(root);
-                return "Не нашёл город «" + city + "». Уточни название.";
+                return "Je n'ai pas trouvé la ville « " + city + " ». Peux-tu préciser le nom ?";
             }
             lat = cJSON_GetObjectItem(first, "latitude")->valuedouble;
             lon = cJSON_GetObjectItem(first, "longitude")->valuedouble;
@@ -592,23 +592,23 @@ private:
         http->SetTimeout(8000);
         if (!http->Open("GET", fc_url)) {
             http->Close();
-            return "Ошибка: сервис погоды недоступен.";
+            return "Erreur : le service météo est indisponible.";
         }
         std::string fc_body = http->ReadAll();
         http->Close();
 
         cJSON* root = cJSON_Parse(fc_body.c_str());
-        if (root == nullptr) return "Ошибка: некорректный ответ сервиса погоды.";
+        if (root == nullptr) return "Erreur : réponse du service météo invalide.";
 
         char line[192];
-        std::string out = "Погода, " + place + ". ";
+        std::string out = "Météo à " + place + ". ";
         cJSON* cur = cJSON_GetObjectItem(root, "current");
         if (cur != nullptr) {
             snprintf(line, sizeof(line),
-                     "Сейчас %.0f°C (ощущается как %.0f°C), %s, ветер %.0f м/с, влажность %.0f%%. ",
+                     "Actuellement %.0f °C (ressenti %.0f °C), %s, vent %.0f m/s, humidité %.0f %%. ",
                      cJSON_GetObjectItem(cur, "temperature_2m")->valuedouble,
                      cJSON_GetObjectItem(cur, "apparent_temperature")->valuedouble,
-                     WmoToRussian(cJSON_GetObjectItem(cur, "weather_code")->valueint),
+                     WmoToFrench(cJSON_GetObjectItem(cur, "weather_code")->valueint),
                      cJSON_GetObjectItem(cur, "wind_speed_10m")->valuedouble,
                      cJSON_GetObjectItem(cur, "relative_humidity_2m")->valuedouble);
             out += line;
@@ -621,11 +621,11 @@ private:
             cJSON* tmin = cJSON_GetObjectItem(daily, "temperature_2m_min");
             int n = dates ? cJSON_GetArraySize(dates) : 0;
             for (int i = 0; i < n; i++) {
-                snprintf(line, sizeof(line), "%s: от %.0f до %.0f°C, %s. ",
+                snprintf(line, sizeof(line), "%s : de %.0f à %.0f °C, %s. ",
                          cJSON_GetArrayItem(dates, i)->valuestring,
                          cJSON_GetArrayItem(tmin, i)->valuedouble,
                          cJSON_GetArrayItem(tmax, i)->valuedouble,
-                         WmoToRussian(cJSON_GetArrayItem(codes, i)->valueint));
+                         WmoToFrench(cJSON_GetArrayItem(codes, i)->valueint));
                 out += line;
             }
         }
@@ -639,12 +639,12 @@ private:
         // asks to "search the internet", tell them you can't, but offer to
         // look it up in Wikipedia instead; don't silently substitute.
         mcp_server.AddTool("self.wikipedia_search",
-            "Look something up in Russian Wikipedia: facts, definitions, people, history, "
+            "Look something up in French Wikipedia: facts, definitions, people, history, "
             "science, places, technology, concepts. This is NOT a general web search — it "
             "only covers Wikipedia. If the user explicitly wants a general internet search or "
             "current news, tell them the device can't do that, but offer Wikipedia instead. "
             "Returns the intro of the best-matching article plus related article titles. "
-            "Query works best in Russian.",
+            "Query works best in French.",
             PropertyList({
                 Property("query", kPropertyTypeString),
                 Property("max_results", kPropertyTypeInteger, 5, 1, 8)
@@ -656,7 +656,7 @@ private:
 
         mcp_server.AddTool("self.get_weather",
             "Get current weather and forecast for a city (worldwide, city name in any language). "
-            "Returns temperature, conditions, wind, humidity and a daily forecast, in Russian.",
+            "Returns temperature, conditions, wind, humidity and a daily forecast, in French.",
             PropertyList({
                 Property("city", kPropertyTypeString),
                 Property("days", kPropertyTypeInteger, 2, 1, 7)
@@ -670,7 +670,7 @@ private:
     void InitializePowerSaveTimer() {
         // Visual-only sleep after 2 min idle: the cat closes its eyes and the
         // backlight dims. cpu_max_freq=-1 keeps wake word detection running,
-        // so "小智" (or a tap) still wakes it; the app then raises the power
+        // so "Sophia" (or a tap) still wakes it; the app then raises the power
         // save level and SetPowerSaveLevel() below exits sleep.
         power_save_timer_ = new PowerSaveTimer(-1, 120);
         power_save_timer_->OnEnterSleepMode([this]() {

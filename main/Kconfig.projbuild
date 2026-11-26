@@ -35,7 +35,7 @@ config CUSTOM_ASSETS_FILE
 
 choice
     prompt "Default Language"
-    default LANGUAGE_ZH_CN
+    default LANGUAGE_FR_FR
     help
         Select device display language
 
@@ -119,6 +119,7 @@ endchoice
 
 choice BOARD_TYPE
     prompt "Board Type"
+    default BOARD_TYPE_OSTB_ECHOEAR_2ST if IDF_TARGET_ESP32S3
     default BOARD_TYPE_BREAD_COMPACT_WIFI
     help
         Board type. 开发板类型
@@ -800,6 +801,7 @@ endchoice
 
 choice DISPLAY_STYLE
     prompt "Select display style"
+    default USE_EMOTE_MESSAGE_STYLE if BOARD_TYPE_OSTB_ECHOEAR_2ST
     default USE_DEFAULT_MESSAGE_STYLE
     help
         Select display style for Xiaozhi device
