@@ -23,5 +23,14 @@
     {"emote": "gear", "src": "confused.eaf", "loop": true, "fps": 20},
     {"emote": "microchip_ai", "src": "winking.eaf", "loop": false, "fps": 20},
     {"emote": "low_battery", "src": "low_battery.eaf", "loop": false, "fps": 20},
-    {"emote": "battery_connected", "src": "battery_connected.eaf", "loop": false, "fps": 20}
+    {"emote": "battery_connected", "src": "battery_connected.eaf", "loop": false, "fps": 20},
+    {"emote": "cool", "src": "confident.eaf", "loop": true, "fps": 20},
+    {"emote": "kissy", "src": "loving.eaf", "loop": true, "fps": 20},
+    {"emote": "circle_xmark", "src": "Sad.eaf", "loop": true, "fps": 20},
+    {"emote": "triangle_exclamation", "src": "shocked.eaf", "loop": true, "fps": 20},
+    {"emote": "cloud_slash", "src": "Sad.eaf", "loop": true, "fps": 20},
+    {"emote": "cloud_arrow_down", "src": "confused.eaf", "loop": true, "fps": 20},
+    {"emote": "download", "src": "confused.eaf", "loop": true, "fps": 20},
+    {"emote": "link", "src": "confused.eaf", "loop": true, "fps": 20},
+    {"emote": "staticstate", "src": "neutral.eaf", "loop": true, "fps": 20}
 ]
