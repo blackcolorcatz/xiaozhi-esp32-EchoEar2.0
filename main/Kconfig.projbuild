@@ -878,7 +878,7 @@ config CUSTOM_WAKE_WORD_DISPLAY
 
 config CUSTOM_WAKE_WORD_THRESHOLD
     int "Custom Wake Word Threshold (%)"
-    default 62
+    default 20
     range 1 99
     depends on USE_CUSTOM_WAKE_WORD
     help
@@ -886,6 +886,7 @@ config CUSTOM_WAKE_WORD_THRESHOLD
 
 config SEND_WAKE_WORD_DATA
     bool "Send Wake Word Data"
+    default n if BOARD_TYPE_OSTB_ECHOEAR_2ST
     default y
     depends on USE_AFE_WAKE_WORD || USE_CUSTOM_WAKE_WORD
     help
