@@ -884,6 +884,17 @@ config CUSTOM_WAKE_WORD_THRESHOLD
     help
         Custom Wake Word Threshold, range 1-99, the smaller the more sensitive, default 20
 
+config TTS_WAKE_WORD_THRESHOLD
+    int "TTS Wake Word Threshold (%) (e.g. Sophia)"
+    default 50
+    range 40 99
+    depends on USE_AFE_WAKE_WORD
+    help
+        Detection threshold for TTS-trained WakeNet models (wn9_*_tts, e.g. "Sophia").
+        Lower = more sensitive (detects more easily, more false triggers).
+        Higher = fewer false triggers, but you must speak more clearly.
+        Default 50. Try steps of 2-3 (e.g. 53, 55) if it triggers too often.
+
 config SEND_WAKE_WORD_DATA
     bool "Send Wake Word Data"
     default n if BOARD_TYPE_OSTB_ECHOEAR_2ST

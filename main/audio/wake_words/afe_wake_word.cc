@@ -83,9 +83,14 @@ bool AfeWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
     // TTS-trained wakenet models (e.g. wn9_sophia_tts) ship with strict
     // thresholds tuned on synthetic speech and often miss real voices;
     // relax the detection threshold for them (valid range 0.4..0.9999).
+    // Set in menuconfig: Xiaozhi Assistant -> TTS Wake Word Threshold (%).
+#ifndef CONFIG_TTS_WAKE_WORD_THRESHOLD
+#define CONFIG_TTS_WAKE_WORD_THRESHOLD 50
+#endif
     if (wakenet_model_ != nullptr && strstr(wakenet_model_, "_tts") != nullptr) {
-        afe_iface_->set_wakenet_threshold(afe_data_, 1, 0.50f);
-        ESP_LOGI(TAG, "TTS wakenet model %s: detection threshold relaxed to 0.50", wakenet_model_);
+        float threshold = CONFIG_TTS_WAKE_WORD_THRESHOLD / 100.0f;
+        afe_iface_->set_wakenet_threshold(afe_data_, 1, threshold);
+        ESP_LOGI(TAG, "TTS wakenet model %s: detection threshold set to %.2f", wakenet_model_, threshold);
     }
 
     xTaskCreate([](void* arg) {
