@@ -878,7 +878,7 @@ config CUSTOM_WAKE_WORD_DISPLAY
 
 config CUSTOM_WAKE_WORD_THRESHOLD
     int "Custom Wake Word Threshold (%)"
-    default 20
+    default 62
     range 1 99
     depends on USE_CUSTOM_WAKE_WORD
     help
