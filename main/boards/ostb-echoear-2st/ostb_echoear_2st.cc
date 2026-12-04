@@ -578,31 +578,68 @@ private:
             lat = gc->second.lat; lon = gc->second.lon; place = gc->second.name;
             ESP_LOGI(TAG, "weather: geocoding cached for '%s'", city.c_str());
         } else {
-        // Geocode the city name first (Open-Meteo, free, no API key).
-        auto http = GetNetwork()->CreateHttp(0);
-        http->SetTimeout(8000);
-        std::string geo_url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="
-                              + UrlEncode(city);
-        if (!http->Open("GET", geo_url)) {
-            http->Close();
-            return "Erreur : le service de géolocalisation est indisponible.";
+        // Open-Meteo geocoding only understands a bare place name: "Paris, France"
+        // or "Paris FR" return nothing. The LLM often adds the country, so split
+        // "name, hint" and use the hint only to choose among the results.
+        std::string name_part = city, hint;
+        size_t comma = city.find(',');
+        if (comma != std::string::npos) {
+            name_part = city.substr(0, comma);
+            hint = city.substr(comma + 1);
         }
-        std::string geo_body = http->ReadAll();
-        http->Close();
-        ESP_LOGI(TAG, "weather: geocoding took %d ms", (int)((esp_timer_get_time() - t0) / 1000));
+        auto trim_lower = [](std::string v) {
+            size_t b = v.find_first_not_of(" \t"), e = v.find_last_not_of(" \t");
+            v = (b == std::string::npos) ? "" : v.substr(b, e - b + 1);
+            for (auto& ch : v) if (ch >= 'A' && ch <= 'Z') ch += 32;
+            return v;
+        };
+        name_part = trim_lower(name_part);
+        hint = trim_lower(hint);
+
+        std::string geo_body;
+        for (int attempt = 0; attempt < 2 && geo_body.empty(); attempt++) {
+            auto http = GetNetwork()->CreateHttp(0);
+            http->SetTimeout(8000);
+            std::string geo_url = "https://geocoding-api.open-meteo.com/v1/search?count=5&language=fr&format=json&name="
+                                  + UrlEncode(name_part);
+            if (!http->Open("GET", geo_url)) {
+                http->Close();
+                ESP_LOGW(TAG, "weather: geocoding open failed (attempt %d)", attempt + 1);
+                continue;
+            }
+            geo_body = http->ReadAll();
+            http->Close();
+            if (geo_body.empty()) ESP_LOGW(TAG, "weather: empty geocoding body (attempt %d)", attempt + 1);
+        }
+        ESP_LOGI(TAG, "weather: geocoding '%s' (hint '%s') took %d ms", name_part.c_str(), hint.c_str(),
+                 (int)((esp_timer_get_time() - t0) / 1000));
+        if (geo_body.empty()) return "Erreur : le service de géolocalisation est indisponible.";
 
         {
             cJSON* root = cJSON_Parse(geo_body.c_str());
             if (root == nullptr) return "Erreur : réponse de géolocalisation invalide.";
             cJSON* results = cJSON_GetObjectItem(root, "results");
-            cJSON* first = results ? cJSON_GetArrayItem(results, 0) : nullptr;
-            if (first == nullptr) {
+            cJSON* chosen = results ? cJSON_GetArrayItem(results, 0) : nullptr;
+            if (chosen == nullptr) {
                 cJSON_Delete(root);
-                return "Je n'ai pas trouvé la ville « " + city + " ». Peux-tu préciser le nom ?";
+                return "Je n'ai pas trouvé la ville « " + name_part + " ». Peux-tu préciser le nom ?";
             }
-            lat = cJSON_GetObjectItem(first, "latitude")->valuedouble;
-            lon = cJSON_GetObjectItem(first, "longitude")->valuedouble;
-            cJSON* name = cJSON_GetObjectItem(first, "name");
+            if (!hint.empty()) {
+                cJSON* r = nullptr;
+                cJSON_ArrayForEach(r, results) {
+                    for (const char* key : {"country", "country_code", "admin1"}) {
+                        cJSON* f = cJSON_GetObjectItem(r, key);
+                        if (cJSON_IsString(f) && trim_lower(f->valuestring).find(hint) != std::string::npos) {
+                            chosen = r;
+                            goto picked;
+                        }
+                    }
+                }
+            }
+            picked:
+            lat = cJSON_GetObjectItem(chosen, "latitude")->valuedouble;
+            lon = cJSON_GetObjectItem(chosen, "longitude")->valuedouble;
+            cJSON* name = cJSON_GetObjectItem(chosen, "name");
             if (cJSON_IsString(name)) place = name->valuestring;
             cJSON_Delete(root);
         }
