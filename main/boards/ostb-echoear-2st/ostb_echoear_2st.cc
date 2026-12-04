@@ -5,6 +5,8 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_st77916.h>
 #include <esp_log.h>
+#include <esp_timer.h>
+#include <map>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -551,7 +553,31 @@ private:
         return out;
     }
 
+    // Weather caches: each HTTPS request costs a full TLS handshake on the ESP32
+    // (several seconds), so repeated questions must not redo them.
+    struct GeoEntry { double lat; double lon; std::string name; };
+    std::map<std::string, GeoEntry> geo_cache_;                          // city -> coordinates (kept until reboot)
+    std::map<std::string, std::pair<int64_t, std::string>> weather_cache_; // key -> (time us, text)
+    static constexpr int64_t kWeatherCacheUs = 10LL * 60 * 1000000;     // 10 min
+
     std::string DoGetWeather(const std::string& city, int days) {
+        const int64_t t0 = esp_timer_get_time();
+        std::string city_key;
+        for (char c : city) city_key += (c >= 'A' && c <= 'Z') ? (c + 32) : c;
+        const std::string cache_key = city_key + "|" + std::to_string(days);
+        auto wc = weather_cache_.find(cache_key);
+        if (wc != weather_cache_.end() && t0 - wc->second.first < kWeatherCacheUs) {
+            ESP_LOGI(TAG, "weather: cache hit for '%s'", city.c_str());
+            return wc->second.second;
+        }
+
+        double lat = 0, lon = 0;
+        std::string place = city;
+        auto gc = geo_cache_.find(city_key);
+        if (gc != geo_cache_.end()) {
+            lat = gc->second.lat; lon = gc->second.lon; place = gc->second.name;
+            ESP_LOGI(TAG, "weather: geocoding cached for '%s'", city.c_str());
+        } else {
         // Geocode the city name first (Open-Meteo, free, no API key).
         auto http = GetNetwork()->CreateHttp(0);
         http->SetTimeout(8000);
@@ -563,9 +589,8 @@ private:
         }
         std::string geo_body = http->ReadAll();
         http->Close();
+        ESP_LOGI(TAG, "weather: geocoding took %d ms", (int)((esp_timer_get_time() - t0) / 1000));
 
-        double lat = 0, lon = 0;
-        std::string place = city;
         {
             cJSON* root = cJSON_Parse(geo_body.c_str());
             if (root == nullptr) return "Erreur : réponse de géolocalisation invalide.";
@@ -581,6 +606,9 @@ private:
             if (cJSON_IsString(name)) place = name->valuestring;
             cJSON_Delete(root);
         }
+        geo_cache_[city_key] = {lat, lon, place};
+        }  // end geocoding
+        const int64_t t1 = esp_timer_get_time();
 
         char fc_url[512];
         snprintf(fc_url, sizeof(fc_url),
@@ -588,7 +616,7 @@ private:
                  "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
                  "&daily=weather_code,temperature_2m_max,temperature_2m_min"
                  "&timezone=auto&wind_speed_unit=ms&forecast_days=%d", lat, lon, days);
-        http = GetNetwork()->CreateHttp(0);
+        auto http = GetNetwork()->CreateHttp(0);
         http->SetTimeout(8000);
         if (!http->Open("GET", fc_url)) {
             http->Close();
@@ -596,6 +624,7 @@ private:
         }
         std::string fc_body = http->ReadAll();
         http->Close();
+        ESP_LOGI(TAG, "weather: forecast took %d ms", (int)((esp_timer_get_time() - t1) / 1000));
 
         cJSON* root = cJSON_Parse(fc_body.c_str());
         if (root == nullptr) return "Erreur : réponse du service météo invalide.";
@@ -630,6 +659,8 @@ private:
             }
         }
         cJSON_Delete(root);
+        weather_cache_[cache_key] = {esp_timer_get_time(), out};
+        ESP_LOGI(TAG, "weather: total %d ms", (int)((esp_timer_get_time() - t0) / 1000));
         return out;
     }
 
