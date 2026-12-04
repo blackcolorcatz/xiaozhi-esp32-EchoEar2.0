@@ -178,12 +178,12 @@ void AudioService::Start() {
     }
     if (opus_codec_task_stack_ != nullptr && opus_codec_task_buffer_ != nullptr) {
         opus_codec_task_handle_ = xTaskCreateStatic(opus_codec_entry, "opus_codec", opus_stack_size,
-            this, 2, opus_codec_task_stack_, opus_codec_task_buffer_);
+            this, 5, opus_codec_task_stack_, opus_codec_task_buffer_);
         return;
     }
     ESP_LOGW(TAG, "PSRAM stack for opus_codec unavailable, falling back to internal RAM");
 #endif
-    xTaskCreate(opus_codec_entry, "opus_codec", opus_stack_size, this, 2, &opus_codec_task_handle_);
+    xTaskCreate(opus_codec_entry, "opus_codec", opus_stack_size, this, 5, &opus_codec_task_handle_);
 }
 
 void AudioService::Stop() {
@@ -347,17 +347,36 @@ void AudioService::AudioOutputTask() {
 void AudioService::OpusCodecTask() {
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
-        audio_queue_cv_.wait(lock, [this]() {
+        // Jitter buffer: after silence/underrun, accumulate a few packets before
+        // decoding so network jitter does not cut the voice into pieces.
+        auto decode_ready = [this]() {
+            if (audio_decode_queue_.empty() || audio_playback_queue_.size() >= MAX_PLAYBACK_TASKS_IN_QUEUE) {
+                return false;
+            }
+            if (playback_primed_) {
+                return true;
+            }
+            if (audio_decode_queue_.size() >= JITTER_PREBUFFER_PACKETS) {
+                return true;
+            }
+            return std::chrono::steady_clock::now() - first_pending_packet_time_ >
+                   std::chrono::milliseconds(JITTER_PREBUFFER_TIMEOUT_MS);
+        };
+        audio_queue_cv_.wait_for(lock, std::chrono::milliseconds(40), [this, &decode_ready]() {
             return service_stopped_ ||
                 (!audio_encode_queue_.empty() && audio_send_queue_.size() < MAX_SEND_PACKETS_IN_QUEUE) ||
-                (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
+                decode_ready();
         });
         if (service_stopped_) {
             break;
         }
+        if (audio_decode_queue_.empty() && audio_playback_queue_.empty()) {
+            playback_primed_ = false;  // idle or underrun: re-buffer next time
+        }
 
         /* Decode the audio from decode queue */
-        if (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE) {
+        if (decode_ready()) {
+            playback_primed_ = true;
             auto packet = std::move(audio_decode_queue_.front());
             audio_decode_queue_.pop_front();
             audio_queue_cv_.notify_all();
@@ -531,6 +550,9 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
         } else {
             return false;
         }
+    }
+    if (audio_decode_queue_.empty() && !playback_primed_) {
+        first_pending_packet_time_ = std::chrono::steady_clock::now();
     }
     audio_decode_queue_.push_back(std::move(packet));
     audio_queue_cv_.notify_all();

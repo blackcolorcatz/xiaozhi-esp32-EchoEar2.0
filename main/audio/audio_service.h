@@ -38,7 +38,11 @@
 
 #define OPUS_FRAME_DURATION_MS 60
 #define MAX_ENCODE_TASKS_IN_QUEUE 2
-#define MAX_PLAYBACK_TASKS_IN_QUEUE 2
+#define MAX_PLAYBACK_TASKS_IN_QUEUE 3
+// Jitter buffer: wait for this many Opus packets (60 ms each) before starting to
+// decode/play a new utterance or after an underrun; start anyway after the timeout.
+#define JITTER_PREBUFFER_PACKETS 5
+#define JITTER_PREBUFFER_TIMEOUT_MS 400
 #define MAX_DECODE_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
 #define MAX_SEND_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
 #define AUDIO_TESTING_MAX_DURATION_MS 10000
@@ -166,6 +170,8 @@ private:
     TaskHandle_t opus_codec_task_handle_ = nullptr;
     StackType_t* opus_codec_task_stack_ = nullptr;   // PSRAM
     StaticTask_t* opus_codec_task_buffer_ = nullptr; // internal RAM (TCB)
+    bool playback_primed_ = false;                    // jitter buffer filled, decoding allowed
+    std::chrono::steady_clock::time_point first_pending_packet_time_;
     std::mutex audio_queue_mutex_;
     std::condition_variable audio_queue_cv_;
     std::deque<std::unique_ptr<AudioStreamPacket>> audio_decode_queue_;
