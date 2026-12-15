@@ -578,8 +578,8 @@ private:
             lat = gc->second.lat; lon = gc->second.lon; place = gc->second.name;
             ESP_LOGI(TAG, "weather: geocoding cached for '%s'", city.c_str());
         } else {
-        // Open-Meteo geocoding only understands a bare place name: "Paris, France"
-        // or "Paris FR" return nothing. The LLM often adds the country, so split
+        // Open-Meteo geocoding only understands a bare place name: "Dijon, France"
+        // or "Dijon FR" return nothing. The LLM often adds the country, so split
         // "name, hint" and use the hint only to choose among the results.
         std::string name_part = city, hint;
         size_t comma = city.find(',');
@@ -835,7 +835,10 @@ public:
 
     virtual Led* GetLed() override {
         // SYSTEM_LED drives the green LED through an NPN transistor (active high).
-        static GpioLed led(SYSTEM_LED_GPIO);
+        // The backlight (PwmBacklight) owns LEDC channel 0 / timer 0. GpioLed's
+        // default is also channel 0, so the LED's breathing fade and brightness
+        // changes were hijacking the screen backlight. Use channel 1 / timer 1.
+        static GpioLed led(SYSTEM_LED_GPIO, 0, LEDC_TIMER_1, LEDC_CHANNEL_1);
         return &led;
     }
 };
