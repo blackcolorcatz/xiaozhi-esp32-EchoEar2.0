@@ -348,6 +348,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_ = nullptr;
     Display* display_ = nullptr;
     Backlight* backlight_ = nullptr;
+    bool sleeping_ = false;  // visual sleep (dimmed screen) active
     Cst816s* cst816s_ = nullptr;
     TaskHandle_t touch_task_handle_ = nullptr;
     AdcBatteryMonitor* battery_monitor_ = nullptr;
@@ -745,6 +746,7 @@ private:
             if (display_ != nullptr) {
                 display_->SetEmotion("sleepy");
             }
+            sleeping_ = true;
             if (backlight_ != nullptr) {
                 backlight_->SetBrightness(5);
             }
@@ -754,8 +756,9 @@ private:
                 // EmoteDisplay remaps neutral to the dozing idle loop in standby
                 display_->SetEmotion("neutral");
             }
+            sleeping_ = false;
             if (backlight_ != nullptr) {
-                backlight_->RestoreBrightness();
+                backlight_->SetBrightness(100);  // waking up: full brightness
             }
         });
         power_save_timer_->SetEnabled(true);
@@ -794,6 +797,15 @@ public:
         // server events) — treat that as "wake the sleeping cat".
         if (level != PowerSaveLevel::LOW_POWER && power_save_timer_ != nullptr) {
             power_save_timer_->WakeUp();
+        }
+        // Screen at full brightness while the cat is awake (wake word, touch,
+        // conversation); back to the user's normal level when it goes idle.
+        if (backlight_ != nullptr) {
+            if (level != PowerSaveLevel::LOW_POWER) {
+                backlight_->SetBrightness(100);
+            } else if (!sleeping_) {
+                backlight_->RestoreBrightness();
+            }
         }
         WifiBoard::SetPowerSaveLevel(level);
     }
