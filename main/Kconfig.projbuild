@@ -5,6 +5,9 @@ config OTA_URL
     default "https://api.tenclass.net/xiaozhi/ota/"
     help
         The application will access this URL to check for new firmwares and server address.
+        Default: xiaozhi.me cloud (https://api.tenclass.net/xiaozhi/ota/).
+        Local xiaozhi-esp32-server relaying to Home Assistant Assist (see
+        home-assistant-server/LISEZMOI.md): http://<server IP>:8003/xiaozhi/ota/
 
 choice
     prompt "Flash Assets"
@@ -886,14 +889,14 @@ config CUSTOM_WAKE_WORD_THRESHOLD
 
 config TTS_WAKE_WORD_THRESHOLD
     int "TTS Wake Word Threshold (%) (e.g. Sophia)"
-    default 50
+    default 62
     range 40 99
     depends on USE_AFE_WAKE_WORD
     help
         Detection threshold for TTS-trained WakeNet models (wn9_*_tts, e.g. "Sophia").
         Lower = more sensitive (detects more easily, more false triggers).
         Higher = fewer false triggers, but you must speak more clearly.
-        Default 50. Try steps of 2-3 (e.g. 53, 55) if it triggers too often.
+        Default 62. Try steps of 2-3 (e.g. 58-60 if it misses you, 65 if it triggers too often).
 
 config SEND_WAKE_WORD_DATA
     bool "Send Wake Word Data"

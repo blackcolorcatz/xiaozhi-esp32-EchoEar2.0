@@ -85,7 +85,7 @@ bool AfeWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
     // relax the detection threshold for them (valid range 0.4..0.9999).
     // Set in menuconfig: Xiaozhi Assistant -> TTS Wake Word Threshold (%).
 #ifndef CONFIG_TTS_WAKE_WORD_THRESHOLD
-#define CONFIG_TTS_WAKE_WORD_THRESHOLD 50
+#define CONFIG_TTS_WAKE_WORD_THRESHOLD 62
 #endif
     if (wakenet_model_ != nullptr && strstr(wakenet_model_, "_tts") != nullptr) {
         float threshold = CONFIG_TTS_WAKE_WORD_THRESHOLD / 100.0f;
