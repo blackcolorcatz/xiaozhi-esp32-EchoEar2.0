@@ -44,12 +44,31 @@ Ota::~Ota() {
 }
 
 std::string Ota::GetCheckVersionUrl() {
+    if (!active_url_.empty()) {
+        return active_url_;
+    }
     Settings settings("wifi", false);
     std::string url = settings.GetString("ota_url");
     if (url.empty()) {
         url = CONFIG_OTA_URL;
     }
     return url;
+}
+
+std::string Ota::GetLocalUrl() {
+    return std::string(CONFIG_LOCAL_OTA_URL);
+}
+
+int Ota::GetServerMode() {
+    Settings settings("wifi", false);
+    int mode = settings.GetInt("server_mode", 0);
+    if (mode < 0 || mode > 2) mode = 0;
+    return mode;
+}
+
+void Ota::SetServerMode(int mode) {
+    Settings settings("wifi", true);
+    settings.SetInt("server_mode", mode);
 }
 
 std::unique_ptr<Http> Ota::SetupHttp() {
@@ -75,6 +94,31 @@ std::unique_ptr<Http> Ota::SetupHttp() {
  * Specification: https://ccnphfhqs21z.feishu.cn/wiki/FjW6wZmisimNBBkov6OcmfvknVd
  */
 esp_err_t Ota::CheckVersion() {
+    std::string local = GetLocalUrl();
+    int mode = GetServerMode();
+    active_url_.clear();
+    std::string remote = GetCheckVersionUrl();
+
+    if (local.length() >= 10 && mode != 2) {
+        ESP_LOGI(TAG, "Trying local OTA server: %s", local.c_str());
+        esp_err_t err = CheckVersionAt(local, 3000);
+        if (err == ESP_OK) {
+            active_url_ = local;
+            return ESP_OK;
+        }
+        if (mode == 1) {
+            ESP_LOGE(TAG, "Local OTA server failed (code=%d), local-only mode", (int)err);
+            active_url_ = local;
+            return err;
+        }
+        ESP_LOGW(TAG, "Local OTA server failed (code=%d), falling back to remote", (int)err);
+    }
+    ESP_LOGI(TAG, "Using remote OTA server: %s", remote.c_str());
+    active_url_ = remote;
+    return CheckVersionAt(remote, 10000);
+}
+
+esp_err_t Ota::CheckVersionAt(const std::string& url, int timeout_ms) {
     auto& board = Board::GetInstance();
     auto app_desc = esp_app_get_description();
 
@@ -82,13 +126,13 @@ esp_err_t Ota::CheckVersion() {
     current_version_ = app_desc->version;
     ESP_LOGI(TAG, "Current version: %s", current_version_.c_str());
 
-    std::string url = GetCheckVersionUrl();
     if (url.length() < 10) {
         ESP_LOGE(TAG, "Check version URL is not properly set");
         return ESP_ERR_INVALID_ARG;
     }
 
     auto http = SetupHttp();
+    http->SetTimeout(timeout_ms);
 
     std::string data = board.GetSystemInfoJson();
     std::string method = data.length() > 0 ? "POST" : "GET";

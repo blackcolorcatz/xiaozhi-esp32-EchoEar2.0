@@ -30,6 +30,10 @@ public:
     const std::string& GetActivationMessage() const { return activation_message_; }
     const std::string& GetActivationCode() const { return activation_code_; }
     std::string GetCheckVersionUrl();
+    // Server mode: 0 = auto (local first, then remote), 1 = local only, 2 = remote only
+    static int GetServerMode();
+    static void SetServerMode(int mode);
+    static std::string GetLocalUrl();
 
 private:
     std::string activation_message_;
@@ -53,6 +57,8 @@ private:
     bool IsNewVersionAvailable(const std::string& currentVersion, const std::string& newVersion);
     std::string GetActivationPayload();
     std::unique_ptr<Http> SetupHttp();
+    esp_err_t CheckVersionAt(const std::string& url, int timeout_ms);
+    std::string active_url_;
 };
 
 #endif // _OTA_H

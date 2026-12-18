@@ -9,6 +9,17 @@ config OTA_URL
         Local xiaozhi-esp32-server relaying to Home Assistant Assist (see
         home-assistant-server/LISEZMOI.md): http://<server IP>:8003/xiaozhi/ota/
 
+config LOCAL_OTA_URL
+    string "Local OTA URL (optional)"
+    default ""
+    help
+        Optional local server (e.g. xiaozhi-esp32-server on your LAN:
+        http://192.168.0.x:8003/xiaozhi/ota/). When set, the device tries
+        this URL first at boot and falls back to the remote OTA URL above
+        if the local server does not answer. Leave empty to disable.
+        The mode (Auto / Local only / Remote only) can be switched from the
+        swipe-left settings page on the screen.
+
 choice
     prompt "Flash Assets"
     default FLASH_DEFAULT_ASSETS if !USE_EMOTE_MESSAGE_STYLE

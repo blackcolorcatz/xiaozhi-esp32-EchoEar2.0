@@ -5,6 +5,7 @@
 #include <esp_lcd_panel_ops.h>
 #include <esp_lcd_st77916.h>
 #include <esp_log.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <map>
 #include <freertos/FreeRTOS.h>
@@ -22,6 +23,7 @@
 #include "i2c_device.h"
 #include "led/gpio_led.h"
 #include "mcp_server.h"
+#include "ota.h"
 #include "power_save_timer.h"
 #include "wifi_board.h"
 
@@ -410,15 +412,22 @@ private:
         switch (menu_item_) {
         case 0: snprintf(buf, sizeof(buf), "Volume : %d%%\n(toucher pour changer)", codec->output_volume()); break;
         case 1: snprintf(buf, sizeof(buf), "Luminosité : %d%%\n(toucher pour changer)", backlight_->brightness()); break;
-        default: snprintf(buf, sizeof(buf), "Configuration Wi-Fi\n(toucher pour lancer)"); break;
+        case 2: snprintf(buf, sizeof(buf), "Configuration Wi-Fi\n(toucher pour lancer)"); break;
+        default: {
+            static const char* names[] = {"Auto (local puis distant)", "Local uniquement", "Distant uniquement"};
+            bool has_local = Ota::GetLocalUrl().length() >= 10;
+            snprintf(buf, sizeof(buf), "Serveur : %s%s\n(toucher pour changer)", names[Ota::GetServerMode()],
+                     has_local ? "" : "\n[OTA local non configuré]");
+            break;
         }
-        std::string msg = std::string("Réglages ") + std::to_string(menu_item_ + 1) + "/3\n" + buf +
-                          "\n< glisser : suivant | > : fermer";
+        }
+        std::string msg = std::string("Réglages ") + std::to_string(menu_item_ + 1) + "/4\n" + buf +
+                          "\n< suivant | > fermer (applique)";
         display_->SetChatMessage("system", msg.c_str());
     }
 
     void MenuNext() {
-        menu_item_ = (menu_item_ + 1) % 3;
+        menu_item_ = (menu_item_ + 1) % 4;
         MenuShow();
     }
 
@@ -426,7 +435,14 @@ private:
         if (menu_item_ < 0) return;
         menu_item_ = -1;
         display_->SetChatMessage("system", "");
+        if (server_mode_changed_) {
+            server_mode_changed_ = false;
+            display_->ShowNotification("Changement de serveur, redémarrage…", 2000);
+            vTaskDelay(pdMS_TO_TICKS(2000));
+            esp_restart();
+        }
     }
+    bool server_mode_changed_ = false;
 
     void MenuAction() {
         auto codec = GetAudioCodec();
@@ -438,10 +454,13 @@ private:
             int b = backlight_->brightness() + 20;
             if (b > 100) b = 20;
             backlight_->SetBrightness(b, true);
-        } else {
+        } else if (menu_item_ == 2) {
             menu_item_ = -1;
             EnterWifiConfigMode();
             return;
+        } else {
+            Ota::SetServerMode((Ota::GetServerMode() + 1) % 3);
+            server_mode_changed_ = true;
         }
         MenuShow();
     }
