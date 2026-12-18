@@ -410,20 +410,21 @@ private:
         auto codec = GetAudioCodec();
         char buf[96];
         switch (menu_item_) {
-        case 0: snprintf(buf, sizeof(buf), "Volume : %d%%\n(toucher pour changer)", codec->output_volume()); break;
-        case 1: snprintf(buf, sizeof(buf), "Luminosité : %d%%\n(toucher pour changer)", backlight_->brightness()); break;
-        case 2: snprintf(buf, sizeof(buf), "Configuration Wi-Fi\n(toucher pour lancer)"); break;
+        case 0: snprintf(buf, sizeof(buf), "Volume %d%%", codec->output_volume()); break;
+        case 1: snprintf(buf, sizeof(buf), "Luminosité %d%%", backlight_->brightness()); break;
+        case 2: snprintf(buf, sizeof(buf), "Wi-Fi : lancer la config"); break;
         default: {
-            static const char* names[] = {"Auto (local puis distant)", "Local uniquement", "Distant uniquement"};
+            static const char* names[] = {"Auto", "Local", "Distant"};
             bool has_local = Ota::GetLocalUrl().length() >= 10;
-            snprintf(buf, sizeof(buf), "Serveur : %s%s\n(toucher pour changer)", names[Ota::GetServerMode()],
-                     has_local ? "" : "\n[OTA local non configuré]");
+            snprintf(buf, sizeof(buf), "Serveur %s%s", names[Ota::GetServerMode()],
+                     has_local ? "" : " (local non configuré)");
             break;
         }
         }
-        std::string msg = std::string("Réglages ") + std::to_string(menu_item_ + 1) + "/4\n" + buf +
-                          "\n< suivant | > fermer (applique)";
-        display_->SetChatMessage("system", msg.c_str());
+        // Single short line: the emote system banner has little room.
+        std::string msg = std::to_string(menu_item_ + 1) + "/4 " + buf + " - toucher=changer";
+        ESP_LOGI(TAG, "Menu: %s", msg.c_str());
+        display_->ShowNotification(msg.c_str(), 60000);
     }
 
     void MenuNext() {
@@ -434,7 +435,7 @@ private:
     void MenuClose() {
         if (menu_item_ < 0) return;
         menu_item_ = -1;
-        display_->SetChatMessage("system", "");
+        display_->ShowNotification("Réglages fermés", 1500);
         if (server_mode_changed_) {
             server_mode_changed_ = false;
             display_->ShowNotification("Changement de serveur, redémarrage…", 2000);
