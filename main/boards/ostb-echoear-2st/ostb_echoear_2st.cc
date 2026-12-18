@@ -299,7 +299,14 @@ public:
         tp_.num = read_buffer_[0] & 0x0F;
         tp_.x = ((read_buffer_[1] & 0x0F) << 8) | read_buffer_[2];
         tp_.y = ((read_buffer_[3] & 0x0F) << 8) | read_buffer_[4];
+        if (tp_.num > 0) {
+            if (!was_touched_) { start_x_ = tp_.x; start_y_ = tp_.y; }
+            last_x_ = tp_.x; last_y_ = tp_.y;
+        }
     }
+
+    int SwipeDx() const { return last_x_ - start_x_; }
+    int SwipeDy() const { return last_y_ - start_y_; }
 
     TouchEvent CheckTouchEvent() {
         bool is_touched = (tp_.num > 0);
@@ -335,6 +342,7 @@ private:
     uint8_t* read_buffer_ = nullptr;
     TouchPoint_t tp_;
     bool was_touched_ = false;
+    int start_x_ = 0, start_y_ = 0, last_x_ = 0, last_y_ = 0;
     SemaphoreHandle_t touch_isr_mux_ = nullptr;
 };
 
@@ -374,14 +382,68 @@ private:
                 auto &board = (OstbEchoEar2st &)Board::GetInstance();
                 touchpad->UpdateTouchPoint();
                 if (touchpad->CheckTouchEvent() == Cst816s::TOUCH_RELEASE) {
+                    int dx = touchpad->SwipeDx(), dy = touchpad->SwipeDy();
+                    constexpr int kSwipeMin = 80;
+                    bool horizontal = abs(dx) > kSwipeMin && abs(dx) > 2 * abs(dy);
                     if (app.GetDeviceState() == kDeviceStateStarting) {
                         board.EnterWifiConfigMode();
+                    } else if (horizontal && dx < 0) {
+                        board.MenuNext();      // swipe left: open / next item
+                    } else if (horizontal && dx > 0) {
+                        board.MenuClose();     // swipe right: close
+                    } else if (board.menu_item_ >= 0) {
+                        board.MenuAction();    // tap while menu open: change value
                     } else {
                         app.ToggleChatState();
                     }
                 }
             }
         }
+    }
+
+    // ---- Basic settings page (swipe left on screen) ----
+    int menu_item_ = -1;  // -1 = closed
+
+    void MenuShow() {
+        auto codec = GetAudioCodec();
+        char buf[96];
+        switch (menu_item_) {
+        case 0: snprintf(buf, sizeof(buf), "Volume : %d%%\n(toucher pour changer)", codec->output_volume()); break;
+        case 1: snprintf(buf, sizeof(buf), "Luminosité : %d%%\n(toucher pour changer)", backlight_->brightness()); break;
+        default: snprintf(buf, sizeof(buf), "Configuration Wi-Fi\n(toucher pour lancer)"); break;
+        }
+        std::string msg = std::string("Réglages ") + std::to_string(menu_item_ + 1) + "/3\n" + buf +
+                          "\n< glisser : suivant | > : fermer";
+        display_->SetChatMessage("system", msg.c_str());
+    }
+
+    void MenuNext() {
+        menu_item_ = (menu_item_ + 1) % 3;
+        MenuShow();
+    }
+
+    void MenuClose() {
+        if (menu_item_ < 0) return;
+        menu_item_ = -1;
+        display_->SetChatMessage("system", "");
+    }
+
+    void MenuAction() {
+        auto codec = GetAudioCodec();
+        if (menu_item_ == 0) {
+            int v = codec->output_volume() + 10;
+            if (v > 100) v = 20;
+            codec->SetOutputVolume(v);
+        } else if (menu_item_ == 1) {
+            int b = backlight_->brightness() + 20;
+            if (b > 100) b = 20;
+            backlight_->SetBrightness(b, true);
+        } else {
+            menu_item_ = -1;
+            EnterWifiConfigMode();
+            return;
+        }
+        MenuShow();
     }
 
     void InitializeCst816sTouchPad() {
